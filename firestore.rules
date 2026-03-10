@@ -1,0 +1,147 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (UID)
+    // Fields:
+    //   - uid: string (required)
+    //   - name: string (required, < 50 chars)
+    //   - email: string (required, email format)
+    //   - bio: string (optional, < 500 chars)
+    //   - avatar: string (optional, URL)
+    //   - skills: list (optional, strings)
+    //   - interests: list (optional, strings)
+    //   - nativeLang: string (optional)
+    //   - location: map (optional, lat/lng)
+    //   - createdAt: timestamp (required)
+    //   - updatedAt: timestamp (required)
+    //
+    // Collection: rooms
+    // Document ID: roomId
+    // Fields:
+    //   - id: string (required)
+    //   - name: string (optional)
+    //   - description: string (optional)
+    //   - members: list (required, UIDs)
+    //   - type: string (required, 'permanent' | 'temporary')
+    //   - category: string (optional)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: rooms/{roomId}/messages
+    // Document ID: messageId
+    // Fields:
+    //   - senderId: string (required, UID)
+    //   - senderName: string (required)
+    //   - text: string (required, < 1000 chars)
+    //   - timestamp: timestamp (required)
+    //   - roomId: string (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "cfire001000@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'createdAt', 'updatedAt']) &&
+             data.uid == request.auth.uid &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 50 &&
+             isValidEmail(data.email) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() < 500)) &&
+             (!('skills' in data) || data.skills is list) &&
+             (!('interests' in data) || data.interests is list);
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll(['id', 'members', 'type', 'createdAt']) &&
+             data.members is list && data.members.size() > 0 &&
+             data.type in ['permanent', 'temporary'];
+    }
+
+    function isValidMessage(data, roomId) {
+      return data.keys().hasAll(['senderId', 'senderName', 'text', 'timestamp', 'roomId']) &&
+             data.senderId == request.auth.uid &&
+             data.text is string && data.text.size() > 0 && data.text.size() < 1000 &&
+             data.roomId == roomId;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Users can read their own profile and other profiles (for community browsing)
+      // BUT we must ensure PII is not leaked. In this app, email is considered PII.
+      // We'll allow reading if authenticated, but the app should be careful not to display emails.
+      allow read: if isAuthenticated();
+      
+      allow create: if isOwner(userId) && isValidUser(request.resource.data) && 
+                      (!('role' in request.resource.data) || request.resource.data.role == 'user');
+      
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && 
+                      (request.resource.data.role == resource.data.role || isAdmin());
+      
+      allow delete: if isAdmin();
+    }
+
+    match /rooms/{roomId} {
+      // Anyone authenticated can read rooms
+      allow read: if isAuthenticated();
+      
+      // Any authenticated user can create a room
+      allow create: if isAuthenticated() && isValidRoom(request.resource.data);
+      
+      // Only members or admin can update room metadata
+      allow update: if isAuthenticated() && (request.auth.uid in resource.data.members || isAdmin()) && isValidRoom(request.resource.data);
+      
+      allow delete: if isAdmin();
+
+      match /messages/{messageId} {
+        // Allow reading messages if the user is authenticated and the room is a direct chat involving them
+        // OR if they are a member of the room (for permanent/temporary rooms)
+        allow read: if isAuthenticated() && (
+          (roomId.matches('^direct_.*') && roomId.matches('.*' + request.auth.uid + '.*')) ||
+          (exists(/databases/$(database)/documents/rooms/$(roomId)) && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.members)
+        );
+        
+        // Allow sending messages if the user is authenticated and the room is a direct chat involving them
+        // OR if they are a member of the room
+        allow create: if isAuthenticated() && (
+          (roomId.matches('^direct_.*') && roomId.matches('.*' + request.auth.uid + '.*')) ||
+          (exists(/databases/$(database)/documents/rooms/$(roomId)) && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.members)
+        ) && isValidMessage(request.resource.data, roomId);
+        
+        // Messages are immutable for now
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // Default deny
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

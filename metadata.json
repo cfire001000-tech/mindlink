@@ -1,0 +1,5 @@
+{
+  "name": "MindLink",
+  "description": "تطبيق للتواصل الاجتماعي والدردشة الفورية يعتمد على الاهتمامات المشتركة، مدعوم بتقنيات Firebase والذكاء الاصطناعي.",
+  "requestFramePermissions": ["geolocation"]
+}

@@ -1,0 +1,71 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Stores user profile information and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "name": { "type": "string", "description": "Display name" },
+        "email": { "type": "string", "format": "email", "description": "User email" },
+        "bio": { "type": "string", "description": "User biography" },
+        "avatar": { "type": "string", "description": "Avatar URL" },
+        "skills": { "type": "array", "items": { "type": "string" }, "description": "Skills the user can teach" },
+        "interests": { "type": "array", "items": { "type": "string" }, "description": "Skills the user wants to learn" },
+        "nativeLang": { "type": "string", "description": "Native language" },
+        "location": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email"]
+    },
+    "Message": {
+      "title": "Chat Message",
+      "description": "Represents a message in a conversation.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "description": "UID of the sender" },
+        "senderName": { "type": "string", "description": "Name of the sender" },
+        "text": { "type": "string", "description": "Message content" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "roomId": { "type": "string", "description": "ID of the chat room" }
+      },
+      "required": ["senderId", "text", "timestamp", "roomId"]
+    },
+    "Room": {
+      "title": "Chat Room",
+      "description": "Represents a chat room or conversation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "members": { "type": "array", "items": { "type": "string" }, "description": "List of member UIDs" },
+        "type": { "type": "string", "enum": ["permanent", "temporary"] },
+        "category": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "members", "type"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/rooms/{roomId}": {
+      "schema": "Room",
+      "description": "Chat rooms"
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Messages within a room"
+    }
+  }
+}
